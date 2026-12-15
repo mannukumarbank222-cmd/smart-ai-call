@@ -1,2 +1,3 @@
-# smart-ai-call
-Smart AI Call Assistant (demo)
+# Smart AI Call Assistant V3
+Native Android Java project. Build using the same GitHub Actions workflow as V2, or Gradle assembleDebug with JDK 17 and Android SDK 35. Install the resulting debug APK. If signing differs from the previous APK, Android may require uninstalling the old version (which deletes its local data).
+Features: robot vector artwork, Hindi/English navigation, local rule-based chat, saved name/history, system speech recognition, TTS speed and toggle, phone dialer, privacy screen. No paid API. Speech services depend on device and may use internet. No live call AI or call recording. Not compiled or device-tested in this environment.
