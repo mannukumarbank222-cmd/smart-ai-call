@@ -1,2 +1,4 @@
 # Smart AI Call Assistant V4
 Build with the existing GitHub Actions workflow or Gradle assembleDebug. Android 6+ for local assistant; Android 10+ for optional call screening role. Screening can silence eligible incoming calls, not answer them. Android controls which calls are supplied; contacts are generally excluded. No live call audio, generative AI, automatic dialing, or recording. Phone button opens system dialer for user confirmation. Instructions are local notes. Speech services may require internet. No paid API. Build and device tests have not been run.
+
+V5: voice commands for dialing with confirmation, screened call history, silence on/off, language and saved instructions. Test microphone and speaker in Health Check. Android call screening role must be granted. Only calls supplied by Android are screened; no live call answering/audio. Speech recognition may require Google speech services and internet. Source only; not compiled or device tested.

@@ -1,4 +1,4 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.smartai.call'; compileSdk 35
- defaultConfig { applicationId 'com.smartai.call'; minSdk 23; targetSdk 34; versionCode 4; versionName '4.0' }
+ defaultConfig { applicationId 'com.smartai.call'; minSdk 23; targetSdk 34; versionCode 5; versionName "5.0" }
 }

@@ -11,7 +11,8 @@ public class ScreenService extends CallScreeningService {
   SharedPreferences p=getSharedPreferences("MainActivity",MODE_PRIVATE);
   boolean silent=p.getBoolean("silent",false);
   respondToCall(details,new CallResponse.Builder().setDisallowCall(false).setSilenceCall(silent).build());
-  String line=DateFormat.getDateTimeInstance().format(new Date())+(silent?" • Silenced":" • Allowed");
+  String number=details.getHandle()==null?"Unknown":details.getHandle().getSchemeSpecificPart();
+  String line=number+" • "+DateFormat.getDateTimeInstance().format(new Date())+(silent?" • Silenced":" • Allowed");
   String log=line+"\n"+p.getString("screenEvents","");
   p.edit().putString("screenEvents",log.substring(0,Math.min(log.length(),6000))).apply();
  }
