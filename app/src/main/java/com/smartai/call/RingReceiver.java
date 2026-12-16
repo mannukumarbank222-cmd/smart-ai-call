@@ -1,22 +1,54 @@
 package com.smartai.call;
-import android.content.*;
-import android.os.Build;
-import android.telecom.TelecomManager;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.telephony.TelephonyManager;
-import android.content.pm.PackageManager;
-import java.util.Date;
+
+/** Receives Android's phone state broadcast. Duplicate deliveries are suppressed. */
 public class RingReceiver extends BroadcastReceiver {
- @Override public void onReceive(Context c, Intent i){
- if(!TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(i.getAction()))return;
- android.content.SharedPreferences p=c.getSharedPreferences("MainActivity",0);
- String state=i.getStringExtra(TelephonyManager.EXTRA_STATE);
- if(!p.getBoolean("autoAnswer",false))return;
- if(TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)){p.edit().putString("answerStatus",new Date()+" : OFFHOOK (call active or dialing)").apply();return;}
- if(!TelephonyManager.EXTRA_STATE_RINGING.equals(state))return;
- String result;
- try {if(Build.VERSION.SDK_INT<26||c.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Missing permission or Android version");
- TelecomManager t=c.getSystemService(TelecomManager.class);if(t==null)throw new IllegalStateException("Telecom unavailable");t.acceptRingingCall();result="Answer requested; check OFFHOOK and caller";
- }catch(Exception e){result="Answer failed: "+e.getClass().getSimpleName()+" "+e.getMessage();}
- p.edit().putString("answerStatus",new Date()+" : "+result).apply();
- }
+    @Override public void onReceive(Context context, Intent intent) {
+        if (intent == null || !TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(intent.getAction())) return;
+        Context c = context.getApplicationContext();
+        SharedPreferences p = CallAnswer.prefs(c);
+        String state = intent.getStringExtra(TelephonyManager.EXTRA_STATE);
+        if (state == null) return;
+        long now = System.currentTimeMillis();
+        String prior = p.getString("lastPhoneStateV9", "");
+        long last = p.getLong("lastPhoneEventV9", 0L);
+        // Android may broadcast the same state twice when call log permission is granted.
+        if (state.equals(prior) && now >= last && now - last < 4000) return;
+        p.edit().putString("lastPhoneStateV9", state).putLong("lastPhoneEventV9", now).apply();
+        if (TelephonyManager.EXTRA_STATE_IDLE.equals(state)) {
+            CallAnswer.event(c,"IDLE: no ongoing call");
+            return;
+        }
+        if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)) {
+            CallAnswer.event(c,"OFFHOOK: call active or dialing (not proof of auto-answer)");
+            return;
+        }
+        if (!TelephonyManager.EXTRA_STATE_RINGING.equals(state)) return;
+        CallAnswer.event(c,"RINGING: incoming call detected");
+        if (!p.getBoolean("autoAnswerV9", false)) {
+            CallAnswer.event(c,"Auto-answer off; leaving call to user");
+            return;
+        }
+        CallAnswer.request(c,true);
+        // Some devices report ringing before Telecom is ready. Make at most one retry.
+        final PendingResult pending = goAsync();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                if (!p.getBoolean("autoAnswerV9", false)
+                        || !TelephonyManager.EXTRA_STATE_RINGING.equals(p.getString("lastPhoneStateV9",""))
+                        || p.getLong("lastPhoneEventV9",0L) != now) return;
+                if (CallAnswer.stillRinging(c)) {
+                    CallAnswer.event(c,"Still ringing; making one retry");
+                    CallAnswer.request(c,true);
+                }
+            } finally { pending.finish(); }
+        }, 1000L);
+    }
 }
