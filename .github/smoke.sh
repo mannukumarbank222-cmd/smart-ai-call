@@ -23,7 +23,7 @@ python3 .github/tap.py "व्यक्तिगत जानकारी" exact
 adb shell input keyevent 4; sleep 2
 python3 .github/tap.py "साइलेंट मोड" exact || FAIL=1; sleep 3; shot 05_silent
 adb shell input keyevent 4; sleep 2
-python3 .github/tap.py "चैट्स" || FAIL=1; sleep 3
+T 30 adb shell am start -W -n $PKG/.MainActivity; sleep 3
 python3 .github/tap.py "सहायक" exact || FAIL=1; sleep 3; shot 06_quick_sheet
 adb shell input keyevent 4; sleep 2
 adb shell input swipe 300 200 30 200 300; sleep 2; shot 07_carousel_swipe

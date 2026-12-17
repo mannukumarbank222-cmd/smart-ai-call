@@ -121,6 +121,7 @@ final class CallGreeter {
             am.setSpeakerphoneOn(true);
             int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
             am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max, 0);
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0);
             CallAnswer.event(app, "AI: speakerphone " + am.isSpeakerphoneOn());
         } catch (RuntimeException e) { CallAnswer.event(app, "AI: speaker failed " + e.getClass().getSimpleName()); }
     }
@@ -130,10 +131,18 @@ final class CallGreeter {
         boolean hindi = p.getBoolean("hi", true);
         final String text = greeting(p.getString("aiGreeting", ""), firstName(p), hindi);
         routeToSpeaker(app);
-        speak(app, text, hindi, () -> {
-            CallAnswer.event(app, "AI: greeting finished");
+        final boolean[] finished = {false};
+        final Runnable after = () -> {
+            if (finished[0]) return;
+            finished[0] = true;
             if (p.getBoolean("aiHangUp", true)) H.postDelayed(() -> endCall(app, ring), 2500);
-        }, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+        };
+        // Android 14+ emulators never reported the voice-call stream finishing, so 14+ uses the media stream, and a
+        // timer (about 0.1 s per letter, 6-30 s) makes sure the call is still hung up if "finished" never arrives.
+        long limit = Math.max(6000, Math.min(30000, text.length() * 100L + 3000));
+        H.postDelayed(() -> { if (!finished[0] && activeRing == ring) { CallAnswer.event(app, "AI: greeting timer ended"); after.run(); } }, limit);
+        speak(app, text, hindi, () -> { CallAnswer.event(app, "AI: greeting finished"); after.run(); },
+            Build.VERSION.SDK_INT >= 34 ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_VOICE_COMMUNICATION);
     }
 
     /** Speaks text; also used by the "test greeting" button without any call. */
