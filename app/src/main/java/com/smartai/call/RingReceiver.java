@@ -17,12 +17,15 @@ public class RingReceiver extends BroadcastReceiver {
         String state = intent.getStringExtra(TelephonyManager.EXTRA_STATE);
         if (state == null) return;
         long now = System.currentTimeMillis();
+        @SuppressWarnings("deprecation") String incoming = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
+        if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) CallGreeter.updateNumber(incoming);
         String prior = p.getString("lastPhoneStateV9", "");
         long last = p.getLong("lastPhoneEventV9", 0L);
         // Android may broadcast the same state twice when call log permission is granted.
         if (state.equals(prior) && now >= last && now - last < 4000) return;
         p.edit().putString("lastPhoneStateV9", state).putLong("lastPhoneEventV9", now).apply();
         if (TelephonyManager.EXTRA_STATE_IDLE.equals(state)) {
+            CallGreeter.cancel();
             CallAnswer.event(c,"IDLE: no ongoing call");
             return;
         }
@@ -32,6 +35,11 @@ public class RingReceiver extends BroadcastReceiver {
         }
         if (!TelephonyManager.EXTRA_STATE_RINGING.equals(state)) return;
         CallAnswer.event(c,"RINGING: incoming call detected");
+        if (CallGreeter.enabled(p)) {
+            final PendingResult aiPending = goAsync();
+            if (CallGreeter.onRinging(c, incoming, aiPending)) return;
+            aiPending.finish();
+        }
         if (!p.getBoolean("autoAnswerV9", false)) {
             CallAnswer.event(c,"Auto-answer off; leaving call to user");
             return;
