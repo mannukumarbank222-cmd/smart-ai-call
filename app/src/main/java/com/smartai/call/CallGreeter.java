@@ -32,6 +32,14 @@ final class CallGreeter {
     private static boolean ttsReady;
     private static long activeRing;
     private static String ringNumber;
+    /** The broadcast is kept open until the greeting ends: Android 14+ freezes a background app the moment it closes,
+     *  which stopped the greeting timer and the hang-up on the emulators. Released after at most 50 s. */
+    private static BroadcastReceiver.PendingResult held;
+
+    static void release() {
+        BroadcastReceiver.PendingResult p = held; held = null;
+        if (p != null) try { p.finish(); } catch (RuntimeException ignored) { }
+    }
 
     /** Android sends RINGING twice (with and without the number); keep the number from whichever carries it. */
     static void updateNumber(String n) { if (n != null && !n.isEmpty()) ringNumber = n; }
@@ -57,7 +65,7 @@ final class CallGreeter {
             : "Hello! This is {name}'s Smart AI assistant. {name} can't take your call right now. Please send your name and the reason in a message, or call again a little later. Thank you.";
     }
 
-    static int delaySeconds(SharedPreferences p) { return Math.max(2, Math.min(20, p.getInt("aiDelay", 5))); }
+    static int delaySeconds(SharedPreferences p) { return Math.max(2, Math.min(12, p.getInt("aiDelay", 5))); }
 
     static boolean isContact(Context c, String number) {
         if (number == null || number.isEmpty()) return false;
@@ -84,9 +92,13 @@ final class CallGreeter {
         warmUp(app);
         final long ring = System.currentTimeMillis();
         activeRing = ring;
+        release();
+        held = pending;
+        H.postDelayed(() -> { if (activeRing == ring || activeRing == 0) release(); }, 50000);
         int delay = delaySeconds(p);
         CallAnswer.event(app, "AI: will answer in " + delay + " s");
         H.postDelayed(() -> {
+            boolean going = false;
             try {
                 if (activeRing != ring) return;
                 if (!CallAnswer.stillRinging(app)) { CallAnswer.event(app, "AI: call stopped ringing before answer"); return; }
@@ -96,9 +108,10 @@ final class CallGreeter {
                 CallAnswer.event(app, "AI: " + r);
                 if (!"Answer requested".equals(r)) return;
                 logChat(app, num);
+                going = true;
                 H.postDelayed(() -> speakGreeting(app, ring), 1500);
             } finally {
-                if (pending != null) try { pending.finish(); } catch (RuntimeException ignored) { }
+                if (!going) release();
             }
         }, delay * 1000L);
         return true;
@@ -135,11 +148,12 @@ final class CallGreeter {
         final Runnable after = () -> {
             if (finished[0]) return;
             finished[0] = true;
-            if (p.getBoolean("aiHangUp", true)) H.postDelayed(() -> endCall(app, ring), 2500);
+            if (p.getBoolean("aiHangUp", true)) H.postDelayed(() -> { endCall(app, ring); release(); }, 2500);
+            else release();
         };
         // Android 14+ emulators never reported the voice-call stream finishing, so 14+ uses the media stream, and a
         // timer (about 0.1 s per letter, 6-30 s) makes sure the call is still hung up if "finished" never arrives.
-        long limit = Math.max(6000, Math.min(30000, text.length() * 100L + 3000));
+        long limit = Math.max(6000, Math.min(28000, text.length() * 100L + 3000));
         H.postDelayed(() -> { if (!finished[0] && activeRing == ring) { CallAnswer.event(app, "AI: greeting timer ended"); after.run(); } }, limit);
         speak(app, text, hindi, () -> { CallAnswer.event(app, "AI: greeting finished"); after.run(); },
             Build.VERSION.SDK_INT >= 34 ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_VOICE_COMMUNICATION);
@@ -187,5 +201,5 @@ final class CallGreeter {
         try { if (am != null) { am.setSpeakerphoneOn(false); if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice(); } } catch (RuntimeException ignored) { }
     }
 
-    static void cancel() { activeRing = 0; }
+    static void cancel() { activeRing = 0; release(); }
 }
