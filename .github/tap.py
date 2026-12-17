@@ -12,6 +12,6 @@ for attempt in range(6):
             x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
             subprocess.run(f"adb shell input tap {(x1+x2)//2} {(y1+y2)//2}", shell=True)
             print("tapped", label); sys.exit(0)
-    subprocess.run('adb shell input swipe 540 1700 540 700 400', shell=True) if attempt>=1 else None
+    subprocess.run('adb shell input swipe 160 470 160 170 400', shell=True) if attempt>=1 else None
     time.sleep(2)
 print("NOT FOUND", label); sys.exit(1)

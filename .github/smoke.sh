@@ -26,7 +26,7 @@ adb shell input keyevent 4; sleep 2
 python3 .github/tap.py "चैट्स" || FAIL=1; sleep 3
 python3 .github/tap.py "सहायक" exact || FAIL=1; sleep 3; shot 06_quick_sheet
 adb shell input keyevent 4; sleep 2
-adb shell input swipe 900 1000 100 1000 300; sleep 2; shot 07_carousel_swipe
+adb shell input swipe 300 200 30 200 300; sleep 2; shot 07_carousel_swipe
 T 10 adb shell input keyevent 4; sleep 1
 if crashed; then echo "### APP CRASHED DURING UI WALK"; FAIL=1; fi
 
@@ -54,7 +54,7 @@ echo "process alive after kill: $(adb shell pidof $PKG)" | tee $OUT/process.txt
 state() { adb shell dumpsys telephony.registry | grep -m1 "mCallState" | tr -d '\r '; }
 NUM=9876500011
 T 10 adb emu gsm call $NUM
-for s in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+for s in $(seq 1 55); do
   echo "t=${s}s $(state)" >> $OUT/call_states.txt; [ $s = 7 ] && shot 08_during_call; sleep 1
 done
 cat $OUT/call_states.txt
