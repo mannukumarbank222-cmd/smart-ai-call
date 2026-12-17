@@ -88,7 +88,7 @@ final class CallGreeter {
         final SharedPreferences p = CallAnswer.prefs(app);
         if (!enabled(p)) return false;
         if (!CallAnswer.allowed(app)) { CallAnswer.event(app, "AI: call permission missing"); return false; }
-        ringNumber = number;
+        if (number != null && !number.isEmpty()) ringNumber = number;
         warmUp(app);
         final long ring = System.currentTimeMillis();
         activeRing = ring;
@@ -104,7 +104,18 @@ final class CallGreeter {
                 if (!CallAnswer.stillRinging(app)) { CallAnswer.event(app, "AI: call stopped ringing before answer"); return; }
                 final String num = ringNumber;
                 if (p.getBoolean("aiOnlyUnknown", true) && isContact(app, num)) { CallAnswer.event(app, "AI: saved contact, left to you"); return; }
-                if (smsMode(p)) { endCall(app, ring); logChat(app, num); sendSms(app, num); return; }
+                if (smsMode(p)) {
+                    smsPending = true;
+                    endCall(app, ring);
+                    going = true;
+                    // the number is often missing from the ringing broadcast; the call log has it a moment later
+                    H.postDelayed(() -> {
+                        String n = num != null && !num.isEmpty() ? num : lastCallNumber(app, ring);
+                        logChat(app, n);
+                        try { sendSms(app, n); } finally { smsPending = false; release(); }
+                    }, num != null && !num.isEmpty() ? 0 : 2500);
+                    return;
+                }
                 String r = CallAnswer.request(app, false);
                 CallAnswer.event(app, "AI: " + r);
                 if (!"Answer requested".equals(r)) return;
@@ -227,5 +238,16 @@ final class CallGreeter {
         } catch (RuntimeException e) { CallAnswer.event(app, "AI: SMS failed " + e.getClass().getSimpleName()); }
     }
 
-    static void cancel() { activeRing = 0; release(); }
+    static void cancel() { activeRing = 0; ringNumber = null; if (!smsPending) release(); }
+    private static boolean smsPending;
+
+    static String lastCallNumber(Context app, long since) {
+        if (app.checkSelfPermission("android.permission.READ_CALL_LOG") != 0) return null;
+        try (Cursor c = app.getContentResolver().query(android.provider.CallLog.Calls.CONTENT_URI,
+                new String[]{android.provider.CallLog.Calls.NUMBER}, android.provider.CallLog.Calls.DATE + ">?",
+                new String[]{String.valueOf(since - 15000)}, android.provider.CallLog.Calls.DATE + " DESC")) {
+            if (c != null && c.moveToFirst()) { String n = c.getString(0); CallAnswer.event(app, "AI: number taken from call log"); return n; }
+        } catch (RuntimeException e) { CallAnswer.event(app, "AI: call log read failed"); }
+        return null;
+    }
 }
