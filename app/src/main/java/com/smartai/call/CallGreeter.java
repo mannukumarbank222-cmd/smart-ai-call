@@ -61,7 +61,7 @@ final class CallGreeter {
 
     static String defaultTemplate(boolean hindi) {
         return hindi
-            ? "नमस्ते! मैं {name} का Smart AI सहायक बोल रहा हूँ। {name} अभी फ़ोन नहीं उठा पा रहे हैं। कृपया अपना नाम और काम मैसेज में भेज दीजिए, या थोड़ी देर बाद फिर कॉल कीजिए। धन्यवाद।"
+            ? "नमस्ते! मैं {name} का Smart AI सहायक हूँ। {name} अभी कॉल नहीं उठा पा रहे। कृपया अपना नाम और काम इसी नंबर पर मैसेज कर दीजिए।"
             : "Hello! This is {name}'s Smart AI assistant. {name} can't take your call right now. Please send your name and the reason in a message, or call again a little later. Thank you.";
     }
 
@@ -104,6 +104,7 @@ final class CallGreeter {
                 if (!CallAnswer.stillRinging(app)) { CallAnswer.event(app, "AI: call stopped ringing before answer"); return; }
                 final String num = ringNumber;
                 if (p.getBoolean("aiOnlyUnknown", true) && isContact(app, num)) { CallAnswer.event(app, "AI: saved contact, left to you"); return; }
+                if (smsMode(p)) { endCall(app, ring); logChat(app, num); sendSms(app, num); return; }
                 String r = CallAnswer.request(app, false);
                 CallAnswer.event(app, "AI: " + r);
                 if (!"Answer requested".equals(r)) return;
@@ -199,6 +200,31 @@ final class CallGreeter {
         } catch (RuntimeException e) { CallAnswer.event(app, "AI: end call failed " + e.getClass().getSimpleName()); }
         AudioManager am = app.getSystemService(AudioManager.class);
         try { if (am != null) { am.setSpeakerphoneOn(false); if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice(); } } catch (RuntimeException ignored) { }
+    }
+
+    // ===== V12: free SMS from the user's own SIM instead of speaking into the call =====
+    static boolean smsMode(SharedPreferences p) { return !"speaker".equals(p.getString("aiMode", "sms")); }
+    static int smsCap(SharedPreferences p) { return p.getInt("smsCap", 100); }
+    static String today() { return new java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(new java.util.Date()); }
+    static int smsToday(SharedPreferences p) { return today().equals(p.getString("smsDay", "")) ? p.getInt("smsUsed", 0) : 0; }
+
+    static void sendSms(Context app, String num) {
+        SharedPreferences p = CallAnswer.prefs(app);
+        if (num == null || num.replaceAll("[^0-9]", "").length() < 6) { CallAnswer.event(app, "AI: number hidden, SMS not sent"); return; }
+        if (app.checkSelfPermission("android.permission.SEND_SMS") != 0) { CallAnswer.event(app, "AI: SMS permission missing"); return; }
+        String k = "sms_" + MainActivity.key(num);
+        if (System.currentTimeMillis() - p.getLong(k, 0) < 6 * 3600_000L) { CallAnswer.event(app, "AI: SMS already sent to this number in last 6 h"); return; }
+        boolean hindi = p.getBoolean("hi", true);
+        String text = greeting(p.getString("aiGreeting", ""), firstName(p), hindi);
+        try {
+            android.telephony.SmsManager sm = Build.VERSION.SDK_INT >= 31 ? app.getSystemService(android.telephony.SmsManager.class) : android.telephony.SmsManager.getDefault();
+            java.util.ArrayList<String> parts = sm.divideMessage(text);
+            int used = smsToday(p);
+            if (used + parts.size() > smsCap(p)) { CallAnswer.event(app, "AI: daily SMS limit reached (" + used + "/" + smsCap(p) + ")"); return; }
+            if (parts.size() == 1) sm.sendTextMessage(num, null, text, null, null); else sm.sendMultipartTextMessage(num, null, parts, null, null);
+            p.edit().putString("smsDay", today()).putInt("smsUsed", used + parts.size()).putLong(k, System.currentTimeMillis()).apply();
+            CallAnswer.event(app, "AI: SMS sent (" + parts.size() + " part" + (parts.size() > 1 ? "s" : "") + ", today " + (used + parts.size()) + "/" + smsCap(p) + ")");
+        } catch (RuntimeException e) { CallAnswer.event(app, "AI: SMS failed " + e.getClass().getSimpleName()); }
     }
 
     static void cancel() { activeRing = 0; release(); }

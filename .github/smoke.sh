@@ -39,6 +39,7 @@ cat > /tmp/p.xml <<'X'
     <int name="aiDelay" value="3" />
     <boolean name="aiOnlyUnknown" value="true" />
     <boolean name="aiHangUp" value="true" />
+    <string name="aiMode">sms</string>
     <boolean name="hi" value="true" />
     <string name="userName">Mannu Kumar</string>
 </map>
@@ -54,7 +55,7 @@ echo "process alive after kill: $(adb shell pidof $PKG)" | tee $OUT/process.txt
 state() { adb shell dumpsys telephony.registry | grep -m1 "mCallState" | tr -d '\r '; }
 NUM=9876500011
 T 10 adb emu gsm call $NUM
-for s in $(seq 1 55); do
+for s in $(seq 1 20); do
   echo "t=${s}s $(state)" >> $OUT/call_states.txt; [ $s = 7 ] && shot 08_during_call; sleep 1
 done
 cat $OUT/call_states.txt
@@ -68,10 +69,11 @@ m=re.search(r'name="answerEventsV9">(.*?)</string>',x,re.S)
 ev=html.unescape(m.group(1)) if m else "NO EVENTS"
 open(sys.argv[1]+"/events.txt","w").write(ev); print(ev)
 PY
-grep -q "mCallState=2" $OUT/call_states.txt && echo "RESULT: call went OFFHOOK (answered)" || { echo "### CALL WAS NOT ANSWERED"; FAIL=1; }
-grep -q "AI: Answer requested" $OUT/events.txt || { echo "### AI DID NOT REQUEST ANSWER"; FAIL=1; }
-grep -q "AI: speaking greeting" $OUT/events.txt && echo "RESULT: greeting spoken" || echo "NOTE: greeting not confirmed (emulator text-to-speech)"
-grep -q "AI: end call requested" $OUT/events.txt && echo "RESULT: hang up requested" || echo "NOTE: hang up not confirmed"
+grep -q "AI: end call requested" $OUT/events.txt && echo "RESULT: call declined by AI" || { echo "### AI DID NOT DECLINE THE CALL"; FAIL=1; }
+grep -q "AI: SMS sent" $OUT/events.txt && echo "RESULT: SMS sent" || { echo "### SMS NOT SENT"; FAIL=1; }
+grep -q "mCallState=2" $OUT/call_states.txt && echo "NOTE: call was answered (should not be in SMS mode)"
+tail -1 $OUT/call_states.txt | grep -q "mCallState=0" && echo "RESULT: line free again" || echo "NOTE: call still active at end"
+adb shell content query --uri content://sms/sent --projection address:body > $OUT/sms_sent.txt 2>&1; cat $OUT/sms_sent.txt | head -5
 tail -5 $OUT/call_states.txt
 if crashed; then echo "### APP CRASHED"; grep -A15 "FATAL EXCEPTION" $OUT/logcat.txt | head -40; FAIL=1; fi
 grep -E "smartai|AndroidRuntime" $OUT/logcat.txt | tail -40
