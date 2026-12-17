@@ -23,7 +23,7 @@ python3 .github/tap.py "व्यक्तिगत जानकारी" exact
 adb shell input keyevent 4; sleep 2
 python3 .github/tap.py "साइलेंट मोड" exact || FAIL=1; sleep 3; shot 05_silent
 adb shell input keyevent 4; sleep 2
-python3 .github/tap.py "चैट्स" exact || FAIL=1; sleep 3
+python3 .github/tap.py "चैट्स" || FAIL=1; sleep 3
 python3 .github/tap.py "सहायक" exact || FAIL=1; sleep 3; shot 06_quick_sheet
 adb shell input keyevent 4; sleep 2
 adb shell input swipe 900 1000 100 1000 300; sleep 2; shot 07_carousel_swipe
@@ -46,7 +46,11 @@ X
 adb push /tmp/p.xml /data/local/tmp/p.xml; adb shell chmod 644 /data/local/tmp/p.xml
 adb shell "run-as $PKG mkdir -p shared_prefs"; adb shell "run-as $PKG cp /data/local/tmp/p.xml shared_prefs/MainActivity.xml"
 adb shell "run-as $PKG cat shared_prefs/MainActivity.xml" | tee $OUT/prefs_before.xml
+# open the app once (a force-stopped app gets no broadcasts until it is opened), then leave it in the background
+T 30 adb shell am start -W -n $PKG/.MainActivity; sleep 4; shot 07b_home_ai_on
 adb shell input keyevent 3; sleep 2
+T 10 adb shell am kill $PKG; sleep 2   # like Android freeing memory: process gone, app not "stopped"
+echo "process alive after kill: $(adb shell pidof $PKG)" | tee $OUT/process.txt
 state() { adb shell dumpsys telephony.registry | grep -m1 "mCallState" | tr -d '\r '; }
 NUM=9876500011
 T 10 adb emu gsm call $NUM
